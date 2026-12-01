@@ -53,6 +53,7 @@ impl HOST
    pub fn Performance (&self) -> PERFORMANCE { PERFORMANCE { m_twFabricIx: self.m_twFabricIx } }
    pub fn Timer       (&self) -> TIMER       { TIMER       { m_twFabricIx: self.m_twFabricIx } }
    pub fn Network     (&self) -> NETWORK     { NETWORK     { m_twFabricIx: self.m_twFabricIx } }
+   pub fn Viewport    (&self) -> VIEWPORT    { VIEWPORT    { m_twFabricIx: self.m_twFabricIx } }
 
    // Typed read-only views over the private Open snapshot. LOCATION is built from
    // the resource reference; the rest borrow their section directly.
@@ -62,6 +63,98 @@ impl HOST
    pub fn Agent     (&self) -> &'static AGENT     { &Snapshot ().Agent }
    pub fn Container (&self) -> &'static CONTAINER { &Snapshot ().Container }
    pub fn Modules   (&self) -> &'static [MODULE]  { &Snapshot ().Modules }
+}
+
+// ---------------------------------------------------------------------------
+// VIEWPORT - the user's camera. Position is world metres. Rotation is the
+// quaternion that turns identity +X onto the look direction. A read is None
+// when the host rejects the call. A write keeps the half it does not set.
+// ---------------------------------------------------------------------------
+
+#[derive(Copy, Clone)]
+pub struct VIEWPORT
+{
+   m_twFabricIx: u64,
+}
+
+impl VIEWPORT
+{
+   fn Doubles (&self, wMethod: u16, nCount: usize) -> Option<Vec<f64>>
+   {
+      let mut pValue = None;
+      let nSize = nCount * 8;
+      let aByte = vec![0u8; nSize];
+      let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_VIEWPORT, wMethod);
+
+      pPacket.Write_Qword (self.m_twFabricIx);
+      pPacket.Write_Bytes (aByte.as_ptr (), aByte.len ());
+
+      if pPacket.Send () == nSize as i64
+      {
+         let mut aValue = Vec::with_capacity (nCount);
+
+         for i in 0 .. nCount
+         {
+            let mut aWord = [0u8; 8];
+
+            aWord.copy_from_slice (&aByte[i * 8 .. i * 8 + 8]);
+            aValue.push (f64::from_le_bytes (aWord));
+         }
+
+         pValue = Some (aValue);
+      }
+
+      pValue
+   }
+
+   pub fn Position (&self) -> Option<(f64, f64, f64)>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_VIEWPORT_POSITION_GET, 3)
+      {
+         pResult = Some ((aValue[0], aValue[1], aValue[2]));
+      }
+
+      pResult
+   }
+
+   pub fn Position_Set (&self, dX: f64, dY: f64, dZ: f64) -> bool
+   {
+      let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_VIEWPORT, kSNEEZE_ABI_METHOD_VIEWPORT_POSITION_SET);
+
+      pPacket.Write_Qword  (self.m_twFabricIx);
+      pPacket.Write_Double (dX);
+      pPacket.Write_Double (dY);
+      pPacket.Write_Double (dZ);
+
+      pPacket.Send () != 0
+   }
+
+   pub fn Rotation (&self) -> Option<(f64, f64, f64, f64)>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_VIEWPORT_ROTATION_GET, 4)
+      {
+         pResult = Some ((aValue[0], aValue[1], aValue[2], aValue[3]));
+      }
+
+      pResult
+   }
+
+   pub fn Rotation_Set (&self, dX: f64, dY: f64, dZ: f64, dW: f64) -> bool
+   {
+      let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_VIEWPORT, kSNEEZE_ABI_METHOD_VIEWPORT_ROTATION_SET);
+
+      pPacket.Write_Qword  (self.m_twFabricIx);
+      pPacket.Write_Double (dX);
+      pPacket.Write_Double (dY);
+      pPacket.Write_Double (dZ);
+      pPacket.Write_Double (dW);
+
+      pPacket.Send () != 0
+   }
 }
 
 // ---------------------------------------------------------------------------
@@ -518,7 +611,7 @@ impl NODE
       self.m_qwComposed != SNEEZE_OBJECTIX_ERROR  &&  self.m_qwComposed != 0
    }
 
-   pub fn Position (&self, dX: f64, dY: f64, dZ: f64)
+   pub fn Position_Set (&self, dX: f64, dY: f64, dZ: f64)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_POSITION);
 
@@ -530,7 +623,7 @@ impl NODE
       pPacket.Send ();
    }
 
-   pub fn Rotation (&self, dX: f64, dY: f64, dZ: f64, dW: f64)
+   pub fn Rotation_Set (&self, dX: f64, dY: f64, dZ: f64, dW: f64)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_ROTATION);
 
@@ -543,7 +636,7 @@ impl NODE
       pPacket.Send ();
    }
 
-   pub fn Scale (&self, dScale: f64)
+   pub fn Scale_Set (&self, dScale: f64)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_SCALE);
 
@@ -553,7 +646,7 @@ impl NODE
       pPacket.Send ();
    }
 
-   pub fn Scale_Axes (&self, dX: f64, dY: f64, dZ: f64)
+   pub fn Scale_Axes_Set (&self, dX: f64, dY: f64, dZ: f64)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_SCALE_AXES);
 
@@ -565,10 +658,10 @@ impl NODE
       pPacket.Send ();
    }
 
-   pub fn Bound (&self, dX: f64, dY: f64, dZ: f64)
+   pub fn Bound_Set (&self, dX: f64, dY: f64, dZ: f64)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_BOUND);
-      
+
       pPacket.Write_Qword  (self.m_qwComposed);
       pPacket.Write_Double (dX);
       pPacket.Write_Double (dY);
@@ -577,7 +670,7 @@ impl NODE
       pPacket.Send ();
    }
 
-   pub fn Name (&self, sName: &str)
+   pub fn Name_Set (&self, sName: &str)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_NAME);
 
@@ -587,7 +680,7 @@ impl NODE
       pPacket.Send ();
    }
 
-   pub fn Resource (&self, sUrl: &str)
+   pub fn Resource_Set (&self, sUrl: &str)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_RESOURCE);
 
@@ -597,15 +690,238 @@ impl NODE
       pPacket.Send ();
    }
 
+   /// Loads glTF or GLB bytes as this node's mesh. False when the bytes do not produce a drawable model.
+   pub fn Model (&self, aByte: &[u8]) -> bool
+   {
+      let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_MODEL);
+
+      pPacket.Write_Qword (self.m_qwComposed);
+      pPacket.Write_Bytes (aByte.as_ptr (), aByte.len ());
+
+      pPacket.Send () != 0
+   }
+
    /// Sets a PANEL node's RML+CSS source (no effect on non-panel nodes).
-   pub fn Panel (&self, sRml: &str)
+   pub fn Panel_Set (&self, sRml: &str)
    {
       let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, kSNEEZE_ABI_METHOD_NODE_PANEL);
 
       pPacket.Write_Qword (self.m_qwComposed);
       pPacket.Write_Text  (sRml);
-      
+
       pPacket.Send ();
+   }
+
+   // Original setter names. Same ABI method numbers as the _Set forms, so a
+   // module already built against them keeps working. Scheduled for removal.
+   #[deprecated(note = "scheduled for removal; use Position_Set")]
+   pub fn Position (&self, dX: f64, dY: f64, dZ: f64)
+   {
+      self.Position_Set (dX, dY, dZ);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Rotation_Set")]
+   pub fn Rotation (&self, dX: f64, dY: f64, dZ: f64, dW: f64)
+   {
+      self.Rotation_Set (dX, dY, dZ, dW);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Scale_Set")]
+   pub fn Scale (&self, dScale: f64)
+   {
+      self.Scale_Set (dScale);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Scale_Axes_Set")]
+   pub fn Scale_Axes (&self, dX: f64, dY: f64, dZ: f64)
+   {
+      self.Scale_Axes_Set (dX, dY, dZ);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Bound_Set")]
+   pub fn Bound (&self, dX: f64, dY: f64, dZ: f64)
+   {
+      self.Bound_Set (dX, dY, dZ);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Name_Set")]
+   pub fn Name (&self, sName: &str)
+   {
+      self.Name_Set (sName);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Resource_Set")]
+   pub fn Resource (&self, sUrl: &str)
+   {
+      self.Resource_Set (sUrl);
+   }
+
+   #[deprecated(note = "scheduled for removal; use Panel_Set")]
+   pub fn Panel (&self, sRml: &str)
+   {
+      self.Panel_Set (sRml);
+   }
+
+   fn Doubles (&self, wMethod: u16, nCount: usize) -> Option<Vec<f64>>
+   {
+      let mut pValue = None;
+      let nSize = nCount * 8;
+      let aByte = vec![0u8; nSize];
+      let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, wMethod);
+
+      pPacket.Write_Qword (self.m_qwComposed);
+      pPacket.Write_Bytes (aByte.as_ptr (), aByte.len ());
+
+      if pPacket.Send () == nSize as i64
+      {
+         let mut aValue = Vec::with_capacity (nCount);
+
+         for i in 0 .. nCount
+         {
+            let mut aWord = [0u8; 8];
+
+            aWord.copy_from_slice (&aByte[i * 8 .. i * 8 + 8]);
+            aValue.push (f64::from_le_bytes (aWord));
+         }
+
+         pValue = Some (aValue);
+      }
+
+      pValue
+   }
+
+   fn Text (&self, wMethod: u16) -> String
+   {
+      let mut sResult = String::new ();
+      let mut aByte = vec![0u8; 256];
+      let mut nProbe = self.Text_Into (wMethod, &mut aByte);
+
+      if nProbe > 0
+      {
+         let mut nSizeNeeded = nProbe as usize;
+         let mut bValid = true;
+
+         if nSizeNeeded > aByte.len ()
+         {
+            aByte = vec![0u8; nSizeNeeded];
+            nProbe = self.Text_Into (wMethod, &mut aByte);
+
+            if nProbe > 0
+            {
+               nSizeNeeded = nProbe as usize;
+            }
+            else
+            {
+               bValid = false;
+            }
+         }
+
+         if bValid
+         {
+            let nCount = if nSizeNeeded < aByte.len () { nSizeNeeded } else { aByte.len () };
+
+            aByte.truncate (nCount);
+            if let Ok (sText) = String::from_utf8 (aByte)
+            {
+               sResult = sText;
+            }
+         }
+      }
+
+      sResult
+   }
+
+   fn Text_Into (&self, wMethod: u16, aByte: &mut [u8]) -> i64
+   {
+      let mut pPacket = PACKET::New (kSNEEZE_ABI_TYPE_NODE, wMethod);
+
+      pPacket.Write_Qword (self.m_qwComposed);
+      pPacket.Write_Bytes (aByte.as_ptr (), aByte.len ());
+
+      pPacket.Send ()
+   }
+
+   /// Local position. None when the node is gone.
+   pub fn Position_Get (&self) -> Option<(f64, f64, f64)>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_NODE_POSITION_GET, 3)
+      {
+         pResult = Some ((aValue[0], aValue[1], aValue[2]));
+      }
+
+      pResult
+   }
+
+   /// Local rotation quaternion (x, y, z, w). None when the node is gone.
+   pub fn Rotation_Get (&self) -> Option<(f64, f64, f64, f64)>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_NODE_ROTATION_GET, 4)
+      {
+         pResult = Some ((aValue[0], aValue[1], aValue[2], aValue[3]));
+      }
+
+      pResult
+   }
+
+   /// Uniform scale, which is the X axis. None when the node is gone.
+   pub fn Scale_Get (&self) -> Option<f64>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_NODE_SCALE_GET, 1)
+      {
+         pResult = Some (aValue[0]);
+      }
+
+      pResult
+   }
+
+   /// Per-axis scale. None when the node is gone.
+   pub fn Scale_Axes_Get (&self) -> Option<(f64, f64, f64)>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_NODE_SCALE_AXES_GET, 3)
+      {
+         pResult = Some ((aValue[0], aValue[1], aValue[2]));
+      }
+
+      pResult
+   }
+
+   /// Bounding extents. None when the node is gone.
+   pub fn Bound_Get (&self) -> Option<(f64, f64, f64)>
+   {
+      let mut pResult = None;
+
+      if let Some (aValue) = self.Doubles (kSNEEZE_ABI_METHOD_NODE_BOUND_GET, 3)
+      {
+         pResult = Some ((aValue[0], aValue[1], aValue[2]));
+      }
+
+      pResult
+   }
+
+   /// Stored name. Empty when unset or the node is gone.
+   pub fn Name_Get (&self) -> String
+   {
+      self.Text (kSNEEZE_ABI_METHOD_NODE_NAME_GET)
+   }
+
+   /// Stored resource reference. Empty when unset or the node is gone.
+   pub fn Resource_Get (&self) -> String
+   {
+      self.Text (kSNEEZE_ABI_METHOD_NODE_RESOURCE_GET)
+   }
+
+   /// Stored panel source. Empty when unset or the node is gone.
+   pub fn Panel_Get (&self) -> String
+   {
+      self.Text (kSNEEZE_ABI_METHOD_NODE_PANEL_GET)
    }
 }
 
