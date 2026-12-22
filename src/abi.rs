@@ -120,14 +120,7 @@ pub const kSNEEZE_ABI_METHOD_VIEWPORT_ROTATION_GET          : u16 = 3;
 pub const kSNEEZE_ABI_METHOD_VIEWPORT_ROTATION_SET          : u16 = 4;
 pub const kSNEEZE_ABI_METHOD_VIEWPORT_POINTER               : u16 = 5;
 
-// SCENE methods. The node-tree calls are DEPRECATED - use the FABRIC subsystem
-// instead; they remain only so already-deployed modules keep working. The scene
-// globals (ambient/directional/background) are parked until Stage 4 renumbers
-// this enum from 1 after the deprecated methods are removed.
-pub const kSNEEZE_ABI_METHOD_SCENE_NODE_ROOT                : u16 = 1;    // DEPRECATED - use kSNEEZE_ABI_METHOD_FABRIC_NODE_ROOT
-pub const kSNEEZE_ABI_METHOD_SCENE_NODE_MAP_DATA            : u16 = 2;    // DEPRECATED - use kSNEEZE_ABI_METHOD_FABRIC_NODE_MAP_DATA
-pub const kSNEEZE_ABI_METHOD_SCENE_NODE_OPEN                : u16 = 3;    // DEPRECATED - use kSNEEZE_ABI_METHOD_FABRIC_NODE_OPEN
-pub const kSNEEZE_ABI_METHOD_SCENE_NODE_CLOSE               : u16 = 4;    // DEPRECATED - use kSNEEZE_ABI_METHOD_FABRIC_NODE_CLOSE
+// SCENE has no methods yet (1-4 are retired; the scene globals will be 5-10).
 
 // FABRIC methods (type 7) - the node-tree API. Order is deliberate: the two
 // map-service calls first (browser-assigned mapping), then the four guest-
@@ -139,7 +132,8 @@ pub const kSNEEZE_ABI_METHOD_FABRIC_NODE_ROOT               : u16 = 4;
 pub const kSNEEZE_ABI_METHOD_FABRIC_NODE_OPEN               : u16 = 5;
 pub const kSNEEZE_ABI_METHOD_FABRIC_NODE_CLOSE              : u16 = 6;
 
-// NODE methods.
+// NODE methods. 1-8 are the setters (Position_Set, Scale_Set, ...); 10-17 are
+// the matching reads (Position, Scale, ...).
 pub const kSNEEZE_ABI_METHOD_NODE_POSITION                  : u16 = 1;
 pub const kSNEEZE_ABI_METHOD_NODE_ROTATION                  : u16 = 2;
 pub const kSNEEZE_ABI_METHOD_NODE_SCALE                     : u16 = 3;
@@ -162,18 +156,20 @@ pub const kSNEEZE_ABI_METHOD_NODE_PANEL_GET                 : u16 = 17;
 pub const kSNEEZE_ABI_METHOD_DATA_HAS                       : u16 = 1;
 pub const kSNEEZE_ABI_METHOD_DATA_GET                       : u16 = 2;
 
-// CHRONO methods (wall clock + host-owned civil logic; fills a MOMENT).
-pub const kSNEEZE_ABI_METHOD_CHRONO_TIME                    : u16 = 1;
-pub const kSNEEZE_ABI_METHOD_CHRONO_DATE                    : u16 = 2;
-pub const kSNEEZE_ABI_METHOD_CHRONO_NOW                     : u16 = 3;
-pub const kSNEEZE_ABI_METHOD_CHRONO_MOMENT                  : u16 = 4;
-pub const kSNEEZE_ABI_METHOD_CHRONO_SET                     : u16 = 5;
-pub const kSNEEZE_ABI_METHOD_CHRONO_PARSE                   : u16 = 6;
-pub const kSNEEZE_ABI_METHOD_CHRONO_FORMAT                  : u16 = 7;
+// CHRONO methods (the clock and the calendars; fills a MOMENT). 3-7 are retired.
+pub const kSNEEZE_ABI_METHOD_CHRONO_WT                      : u16 =  1;
+pub const kSNEEZE_ABI_METHOD_CHRONO_UT                      : u16 =  2;
+pub const kSNEEZE_ABI_METHOD_CHRONO_TT                      : u16 =  8;
+pub const kSNEEZE_ABI_METHOD_CHRONO_MT                      : u16 =  9;
+pub const kSNEEZE_ABI_METHOD_CHRONO_NOW                     : u16 = 10;
+pub const kSNEEZE_ABI_METHOD_CHRONO_MOMENT                  : u16 = 11;
+pub const kSNEEZE_ABI_METHOD_CHRONO_SET                     : u16 = 12;
+pub const kSNEEZE_ABI_METHOD_CHRONO_PARSE                   : u16 = 13;
+pub const kSNEEZE_ABI_METHOD_CHRONO_FORMAT                  : u16 = 14;
 
-// PERFORMANCE methods (monotonic high-resolution clock).
+// PERFORMANCE methods (monotonic high-resolution clock). 2 is retired.
 pub const kSNEEZE_ABI_METHOD_PERFORMANCE_NOW                : u16 = 1;
-pub const kSNEEZE_ABI_METHOD_PERFORMANCE_ORIGIN             : u16 = 2;
+pub const kSNEEZE_ABI_METHOD_PERFORMANCE_ORIGIN             : u16 = 3;
 
 // TIMER methods. SET/CLEAR are guest -> host; FIRED is the host -> guest Notify.
 pub const kSNEEZE_ABI_METHOD_TIMER_SET                      : u16 = 1;
@@ -311,14 +307,27 @@ impl eSNEEZE_ABI_IO_STATE
    }
 }
 
-// CHRONO zone selector: how SET interprets its civil input and which cached
-// view FORMAT renders. (Getters read both views straight from the MOMENT.)
+// CHRONO zone: which calendar SET and PARSE read and FORMAT writes. UTC and
+// LOCAL are the civil calendar, at no offset or at the local one; MTC is the
+// metaversal calendar. (Getters read all three breakdowns from the MOMENT.)
 #[repr(i32)]
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum eSNEEZE_ABI_CHRONO_ZONE
 {
    kSNEEZE_ABI_CHRONO_ZONE_UTC                                    = 0,
    kSNEEZE_ABI_CHRONO_ZONE_LOCAL                                  = 1,
+   kSNEEZE_ABI_CHRONO_ZONE_MTC                                    = 2,
+}
+
+// CHRONO_MOMENT's scale: which of the four time scales its value is on.
+#[repr(i32)]
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum eSNEEZE_ABI_CHRONO_SCALE
+{
+   kSNEEZE_ABI_CHRONO_SCALE_UT                                    = 0,   // ms since 1970, UTC
+   kSNEEZE_ABI_CHRONO_SCALE_WT                                    = 1,   // 1/64 s since 1601, UTC
+   kSNEEZE_ABI_CHRONO_SCALE_TT                                    = 2,   // 1/64 s of TT since J2000.0
+   kSNEEZE_ABI_CHRONO_SCALE_MT                                    = 3,   // 1/100 metaversal second since J2000.0
 }
 
 // MAP_OBJECT class ids.

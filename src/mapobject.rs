@@ -52,8 +52,8 @@ pub struct SNEEZE_ABI_MAPOBJECT
    d3Scale:               [f64; 3],
 
    // MAP_OBJECT_ORBIT (32 bytes)
-   tmPeriod:              i64,
-   tmOrigin:              i64,
+   dttxPeriod:            i64,
+   dttxOrigin:            i64,
    dA:                    f64,
    dB:                    f64,
 
@@ -156,12 +156,12 @@ impl SNEEZE_ABI_MAPOBJECT
 
    // --- Orbit ---
 
-   pub fn Orbit (&mut self, dA: f64, dB: f64, tmPeriod: i64, tmOrigin: i64) -> &mut Self
+   pub fn Orbit (&mut self, dA: f64, dB: f64, dttxPeriod: i64, dttxOrigin: i64) -> &mut Self
    {
-      self.dA       = dA;
-      self.dB       = dB;
-      self.tmPeriod = tmPeriod;
-      self.tmOrigin = tmOrigin;
+      self.dA         = dA;
+      self.dB         = dB;
+      self.dttxPeriod = dttxPeriod;
+      self.dttxOrigin = dttxOrigin;
       self
    }
 
